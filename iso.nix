@@ -15,7 +15,7 @@ let
     url = "https://github.com/NixOS/nixpkgs/archive/643809054d65fdd466a63e3155b8c498cb483c04.tar.gz";
     sha256 = "0yb23r5k59xm5miqa2azwl2qgdwk324q1qwwcwgv198z25wchixx";
   }) {
-    system = pkgs.system;
+    system = pkgs.stdenv.hostPlatform.system;
     config.allowUnfree = true;
   };
 
@@ -125,7 +125,7 @@ XPM
     [Desktop Entry]
     Name=Screenshot
     Comment=Capture part of the screen
-    Exec=${pkgs.xfce.xfce4-screenshooter}/bin/xfce4-screenshooter -r
+    Exec=${pkgs.xfce4-screenshooter}/bin/xfce4-screenshooter -r
     Icon=org.xfce.screenshooter
     Type=Application
     StartupNotify=true
@@ -185,6 +185,12 @@ in
   # harmless (all other services still start fine) but shows up as a
   # failed unit. Turn it back off.
   services.xe-guest-utilities.enable = lib.mkForce false;
+
+  # The live ISO never imports a ZFS root pool at boot, so the legacy
+  # default (forceImportRoot = true, which adds -f to the root import) is
+  # unneeded. 26.11 flips this default to false; set it now to silence the
+  # evaluation warning and match the new default.
+  boot.zfs.forceImportRoot = false;
 
   # Set the boot label to "codeclub"
   image.fileName = "codeclub.iso";
@@ -408,8 +414,8 @@ HISTEOF
     # is also installed there, but the btop/kilocode launcher .desktop
     # files below invoke it by bare command name (not a Nix store path),
     # so it's kept explicit here rather than relying on that transitively.
-    xfce.xfce4-terminal
-    xfce.xfce4-systemload-plugin
+    xfce4-terminal
+    xfce4-systemload-plugin
     file-roller
     zip
     unzip
@@ -562,7 +568,7 @@ HISTEOF
       echo "Applying theme + desktop-icons settings..." >> $MYLOG
       sleep 5  # let xfconfd and xfsettingsd fully start
 
-      XQ="${pkgs.xfce.xfconf}/bin/xfconf-query"
+      XQ="${pkgs.xfconf}/bin/xfconf-query"
 
       # Accept xfce4-panel's first-start defaults (the xfce4-panel.xml we
       # drop at activation isn't being loaded by xfconfd on this live CD —
@@ -678,7 +684,7 @@ HISTEOF
       # provided by any .service files" (D-Bus has no fallback activation
       # for it — xfce4-session starts the panel, not D-Bus).
       if [ "$PANEL_READY" = 1 ]; then
-        ${pkgs.xfce.xfce4-panel}/bin/xfce4-panel --restart >> $MYLOG 2>&1 || true
+        ${pkgs.xfce4-panel}/bin/xfce4-panel --restart >> $MYLOG 2>&1 || true
       else
         echo "xfce4-panel defaults not ready after 30s; skipping --restart" >> $MYLOG
       fi
@@ -687,7 +693,7 @@ HISTEOF
       # clutter on the live-CD desktop). style=0 means no icons at all.
       $XQ -c xfce4-desktop -p /desktop-icons/style -n -t int -s 0 2>>$MYLOG \
         && echo "desktop-icons/style=0 set" >> $MYLOG
-      ${pkgs.xfce.xfdesktop}/bin/xfdesktop --reload >> $MYLOG 2>&1 || true
+      ${pkgs.xfdesktop}/bin/xfdesktop --reload >> $MYLOG 2>&1 || true
 
       # Apply PRO Dark XFCE theme (GTK + xfwm4 window decorations).
       $XQ -c xsettings -p /Net/ThemeName -n -t string -s "PRO-dark-XFCE-4.14" 2>>$MYLOG \
@@ -788,7 +794,7 @@ HISTEOF
         MONITORS=""
         USED_FALLBACK=0
         for w in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-          MONITORS=$(${pkgs.xorg.xrandr}/bin/xrandr --listactivemonitors 2>/dev/null | awk 'NR>1 {print $NF}')
+          MONITORS=$(${pkgs.xrandr}/bin/xrandr --listactivemonitors 2>/dev/null | awk 'NR>1 {print $NF}')
           [ -n "$MONITORS" ] && break
           sleep 2
         done
@@ -810,7 +816,7 @@ HISTEOF
         fi
         echo "wallpaper: monitors = [$MONITORS] (fallback=$USED_FALLBACK)" >> $MYLOG
         echo "wallpaper: xrandr --listactivemonitors:" >> $MYLOG
-        ${pkgs.xorg.xrandr}/bin/xrandr --listactivemonitors >> $MYLOG 2>&1 || true
+        ${pkgs.xrandr}/bin/xrandr --listactivemonitors >> $MYLOG 2>&1 || true
 
         # Wait for network connectivity before trying the Bing API.
         # School/CC networks can take 2-5+ minutes to get DHCP + DNS.
@@ -836,35 +842,35 @@ HISTEOF
               # — create these explicitly since a fresh home has none.
               for mon in $MONITORS; do
                 for ws in 0 1 2 3; do
-                  ${pkgs.xfce.xfconf}/bin/xfconf-query -c xfce4-desktop \
+                  ${pkgs.xfconf}/bin/xfconf-query -c xfce4-desktop \
                     -p "/backdrop/screen0/monitor$mon/workspace$ws/last-image" \
                     -n -t string -s "$WALL_FILE" 2>>$MYLOG
-                  ${pkgs.xfce.xfconf}/bin/xfconf-query -c xfce4-desktop \
+                  ${pkgs.xfconf}/bin/xfconf-query -c xfce4-desktop \
                     -p "/backdrop/screen0/monitor$mon/workspace$ws/image-style" \
                     -n -t int -s 5 2>>$MYLOG
                 done
               done
               # Also sweep any last-image properties xfdesktop may have
               # created by the time we got here (defensive).
-              for prop in $(${pkgs.xfce.xfconf}/bin/xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$'); do
-                ${pkgs.xfce.xfconf}/bin/xfconf-query -c xfce4-desktop -p "$prop" -s "$WALL_FILE" 2>>$MYLOG
+              for prop in $(${pkgs.xfconf}/bin/xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$'); do
+                ${pkgs.xfconf}/bin/xfconf-query -c xfce4-desktop -p "$prop" -s "$WALL_FILE" 2>>$MYLOG
               done
               # --reload doesn't pick up new /backdrop/*/last-image after
               # xfdesktop has already started with its default (solid colour)
               # — kill and respawn to force a fresh read of xfconf.
               ${pkgs.procps}/bin/pkill -x xfdesktop 2>/dev/null || true
               sleep 2
-              ${pkgs.xfce.xfdesktop}/bin/xfdesktop >> $MYLOG 2>&1 &
+              ${pkgs.xfdesktop}/bin/xfdesktop >> $MYLOG 2>&1 &
               echo "wallpaper: set from $WALL_URL (monitors: $MONITORS)" >> $MYLOG
               # Dump final xfconf state for diagnostics — if the wallpaper
               # doesn't show on a real CC PC, this tells us which monitor
               # name xfdesktop is actually using vs what we wrote to.
               sleep 3
               echo "wallpaper: post-restart xrandr:" >> $MYLOG
-              ${pkgs.xorg.xrandr}/bin/xrandr --listactivemonitors >> $MYLOG 2>&1 || true
+              ${pkgs.xrandr}/bin/xrandr --listactivemonitors >> $MYLOG 2>&1 || true
               echo "wallpaper: final /backdrop last-image values:" >> $MYLOG
-              for prop in $(${pkgs.xfce.xfconf}/bin/xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$'); do
-                val=$(${pkgs.xfce.xfconf}/bin/xfconf-query -c xfce4-desktop -p "$prop" 2>/dev/null)
+              for prop in $(${pkgs.xfconf}/bin/xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$'); do
+                val=$(${pkgs.xfconf}/bin/xfconf-query -c xfce4-desktop -p "$prop" 2>/dev/null)
                 echo "  $prop = $val" >> $MYLOG
               done
               break
